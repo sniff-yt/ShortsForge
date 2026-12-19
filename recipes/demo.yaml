@@ -1,0 +1,32 @@
+# shortsforge recipe
+name: demo
+inputs:
+  - clip: ../tests/assets/sample_16x9.mp4      # video clips and/or stills, in order
+  # - image: art/still_01.png
+  #   duration: 4
+voiceover: null          # path to a VO track; replaces the clips' own audio
+music:
+  path: null             # background bed, looped and faded out
+  volume: 0.12
+deadair:
+  enabled: true
+  noise_db: -35          # below this counts as silence
+  min_silence: 0.45      # seconds of quiet before we cut
+  pad: 0.12              # breathing room kept around speech
+  crossfade: 0.06        # tiny A/V crossfade at each cut
+captions:
+  enabled: true
+  words_per_line: 3
+  font: DejaVu Sans
+  size: 92
+  color: "#FFFFFF"
+  highlight: "#FFE600"
+  position: 0.70
+  uppercase: true
+reframe:
+  mode: auto             # auto | track | center | none
+loudness:
+  target: -14
+outputs:
+  - preset: shorts       # shorts | reels | tiktok  (1080x1920 H.264, veryfast, crf 20, +faststart)
+    path: ../out/{name}_shorts.mp4

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m shortsforge "$@"

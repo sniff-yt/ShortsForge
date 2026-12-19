@@ -1,0 +1,72 @@
+--- a/libavfilter/af_whisper.c	2026-12-18 02:38:27.792000000 +0000
++++ b/libavfilter/af_whisper.c	2026-12-18 02:38:27.796000000 +0000
+@@ -71,6 +71,22 @@
+     int index;
+ } WhisperContext;
+ 
++/* shortsforge: JSON-escape a string (quotes, backslashes, control chars). */
++static char *sf_json_escape(const char *in)
++{
++    size_t n = strlen(in);
++    char *out = av_malloc(n * 6 + 1), *o = out;
++    if (!out)
++        return NULL;
++    for (const unsigned char *c = (const unsigned char *)in; *c; c++) {
++        if (*c == '"' || *c == '\\') { *o++ = '\\'; *o++ = *c; }
++        else if (*c < 0x20) { o += sprintf(o, "\\u%04x", *c); }
++        else *o++ = *c;
++    }
++    *o = 0;
++    return out;
++}
++
+ static void cb_log(enum ggml_log_level level, const char *text, void *user_data)
+ {
+     AVFilterContext *ctx = user_data;
+@@ -206,7 +222,7 @@
+     params.print_realtime = 0;
+     params.print_timestamps = 0;
+     params.max_len = wctx->max_len;
+-    params.token_timestamps = (wctx->max_len > 0);
++    params.token_timestamps = (wctx->max_len > 0) || !av_strcasecmp(wctx->format, "words");
+ 
+     if (whisper_full(wctx->ctx_wsp, params, wctx->audio_buffer, samples) != 0) {
+         av_log(ctx, AV_LOG_ERROR, "Failed to process audio with whisper.cpp\n");
+@@ -265,7 +281,27 @@
+ 
+                 wctx->index++;
+             } else if (!av_strcasecmp(wctx->format, "json")) {
+-                buf = av_asprintf("{\"start\":%" PRId64 ",\"end\":%" PRId64 ",\"text\":\"%s\"}\n", start_t, end_t, text_cleaned);
++                char *esc = sf_json_escape(text_cleaned);
++                buf = av_asprintf("{\"start\":%" PRId64 ",\"end\":%" PRId64 ",\"text\":\"%s\"}\n", start_t, end_t, esc ? esc : "");
++                av_freep(&esc);
++            } else if (!av_strcasecmp(wctx->format, "words")) {
++                /* shortsforge: one JSON line per token with its own timestamps;
++                 * leading space kept so callers can rebuild word boundaries. */
++                const int n_tok = whisper_full_n_tokens(wctx->ctx_wsp, i);
++                const whisper_token eot = whisper_token_eot(wctx->ctx_wsp);
++                for (int j = 0; j < n_tok; j++) {
++                    whisper_token_data td = whisper_full_get_token_data(wctx->ctx_wsp, i, j);
++                    if (td.id >= eot)
++                        continue;
++                    char *esc = sf_json_escape(whisper_full_get_token_text(wctx->ctx_wsp, i, j));
++                    char *line = av_asprintf("{\"start\":%" PRId64 ",\"end\":%" PRId64 ",\"p\":%.3f,\"seg\":%d,\"text\":\"%s\"}\n",
++                                             timestamp_ms + td.t0 * 10, timestamp_ms + td.t1 * 10, td.p, wctx->index, esc ? esc : "");
++                    if (line)
++                        avio_write(wctx->avio_context, line, strlen(line));
++                    av_freep(&line);
++                    av_freep(&esc);
++                }
++                wctx->index++;
+             } else
+                 buf = av_asprintf("%s\n", text_cleaned);
+ 
+@@ -447,7 +483,7 @@
+     { "use_gpu", "Use GPU for processing", OFFSET(use_gpu), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, .flags = FLAGS },
+     { "gpu_device", "GPU device to use", OFFSET(gpu_device), AV_OPT_TYPE_INT, {.i64 = 0}, 0, INT_MAX, .flags = FLAGS },
+     { "destination", "Output destination", OFFSET(destination), AV_OPT_TYPE_STRING, {.str = ""}, .flags = FLAGS },
+-    { "format", "Output format (text|srt|json)", OFFSET(format), AV_OPT_TYPE_STRING, {.str = "text"},.flags = FLAGS },
++    { "format", "Output format (text|srt|json|words)", OFFSET(format), AV_OPT_TYPE_STRING, {.str = "text"},.flags = FLAGS },
+     { "max_len", "Max segment length in characters", OFFSET(max_len), AV_OPT_TYPE_INT, {.i64 = 0}, 0, INT_MAX, .flags = FLAGS },
+     { "vad_model", "Path to the VAD model file", OFFSET(vad_model_path), AV_OPT_TYPE_STRING,.flags = FLAGS },
+     { "vad_threshold", "VAD threshold", OFFSET(vad_threshold), AV_OPT_TYPE_FLOAT, {.dbl = 0.5}, 0.0, 1.0, .flags = FLAGS },

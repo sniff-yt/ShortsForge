@@ -1,0 +1,16 @@
+# built engine (rebuild with engine/build.sh)
+engine/bin/
+engine/lib/
+engine/include/
+engine/share/
+# models (download with engine/fetch-models.sh; whisper base.en is 148 MB, over GitHub's 100 MB limit)
+engine/models/*.bin
+engine/models/*.onnx
+# renders and scratch
+out/
+work/
+.hark/
+__pycache__/
+*.pyc
+*.part
+/memory
