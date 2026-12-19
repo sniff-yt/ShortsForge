@@ -14,7 +14,7 @@ ffmpeg build for private, server-side use; nothing here replaces your system ffm
 **1. Clone**
 
 ```bash
-git clone https://github.com/<you>/ShortsForge.git
+git clone https://github.com/sniff-yt/ShortsForge.git
 cd ShortsForge
 ```
 
